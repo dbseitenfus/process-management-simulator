@@ -1,5 +1,5 @@
 //
-//  main.c
+//  t2-daniel-simulator.c
 //  process-management-simulator
 //
 //  Created by Daniel Seitenfus on 11/11/24.
@@ -32,6 +32,7 @@ int main(int argc, const char * argv[]) {
     return 0;
 }
 
+/* Abre o arquivo para leitura; retorna NULL se não conseguir. */
 FILE* openFile(const char *filename) {
     FILE *fptr = fopen(filename, "r");
     
@@ -43,6 +44,7 @@ FILE* openFile(const char *filename) {
     return fptr;
 }
 
+/* A simulação acaba quando todos os processos estão em TERMINATED. */
 bool isSimulationFinished(PCB *processesTable, int nProc) {
     for(int i=0; i<nProc; i++) {
         PCB process = processesTable[i];
@@ -54,6 +56,7 @@ bool isSimulationFinished(PCB *processesTable, int nProc) {
     return true;
 }
 
+/* Marca como NEW_READY os processos cujo tInicio é o ciclo atual. */
 void checkNewProcesses(PCB *processesTable, int tCPU, int nProc, Fila *readyQueue) {
     for(int i=0; i<nProc; i++) {
         PCB *process = &processesTable[i];
@@ -63,22 +66,27 @@ void checkNewProcesses(PCB *processesTable, int tCPU, int nProc, Fila *readyQueu
     }
 }
 
+/* Escalonador de curto prazo: entrega a CPU ao primeiro da fila de prontos (ou NULL). */
 PCB* scheduleShortTerm(Fila *readyQueue) {
     PCB *scheduledProcess = retira(readyQueue);
     if(scheduledProcess != NULL) scheduledProcess->state = RUNNING;
     return scheduledProcess;
 }
 
+/* Verdadeiro se o processo está no último elemento de cycles,
+   mesmo que ainda restem ciclos de CPU nesse surto. */
 bool isProcessEnd(PCB *process) {
     return process->pc >= process->cyclesLength-1;
 }
 
+/* Finaliza o processo e registra o ciclo de término. */
 void endProcess(PCB *process, int tCPU, Fila *terminatedQueue) {
     process->state = TERMINATED;
     process->tEnd = tCPU;
     insere(terminatedQueue, process);
 }
 
+/* Finaliza todo processo que já está no último elemento de cycles. */
 void checkProcessEnd(PCB *processTable, int tCPU, int nProc, Fila *terminatedQueue) {
     for(int i=0; i<nProc; i++) {
         PCB *process = &processTable[i];
@@ -92,6 +100,15 @@ void insertProcessInDeviceQueue(PCB *process, Device *device) {
     insere(device->queue, process);
 }
 
+/*
+ * Escalonador de longo prazo. Em ordem:
+ *   1. admite na fila de prontos os processos em NEW_READY;
+ *   2. libera os dispositivos que concluíram o atendimento;
+ *   3. se o surto de CPU do processo em execução acabou, envia-o ao dispositivo
+ *      seguinte ou o finaliza;
+ *   4. registra os processos que chegam neste ciclo.
+ * Retorna 1 se a CPU foi liberada e 0 caso contrário.
+ */
 int scheduleLongTerm(PCB *processesTable, PCB *scheduledProcess, Device *devicesTable, int timeSlice, int nProc, int nDisp, int tCPU, Fila *readyQueue, Fila *terminatedQueue){
     int return_type = 0;
     for(int i=0; i<nProc; i++) {
@@ -138,6 +155,7 @@ int scheduleLongTerm(PCB *processesTable, PCB *scheduledProcess, Device *devices
 }
 
 
+/* Contabiliza o ciclo atual como espera (READY) ou tempo de dispositivo (BLOCKED). */
 void calculateStatistics(PCB *processTable, int nProc) {
     for(int i=0; i<nProc; i++) {
         PCB *process = &processTable[i];
@@ -149,11 +167,13 @@ void calculateStatistics(PCB *processTable, int nProc) {
     }
 }
 
+/* Fim da fatia de tempo: devolve o processo ao fim da fila de prontos. */
 void preemptProcess(PCB *process, int tCPU, Fila *readyQueue, Fila *terminatedQueue) {
     process->state = READY;
     insere(readyQueue, process);
 }
 
+/* Lê os tempos de atendimento da primeira linha. Cada valor deve ter um único dígito. */
 void readDevices(Device *devicesTable, int nDisp, char line[100]) {
     int deviceTimeIndex = 4;
     for(int i=0; i<nDisp; i++) {
@@ -163,6 +183,8 @@ void readDevices(Device *devicesTable, int nDisp, char line[100]) {
     }
 }
 
+/* Lê um processo por linha. Cada valor deve ter um único dígito e toda linha,
+   inclusive a última, deve terminar com quebra de linha. */
 void readProcesses(FILE *file, PCB *processesTable, int nProc, int nDisp) {
     char line[100];
     int pidCounter = 1;
@@ -182,6 +204,7 @@ void readProcesses(FILE *file, PCB *processesTable, int nProc, int nDisp) {
     }
 }
 
+/* Lê input1.txt, monta as tabelas e filas e inicia a simulação. */
 void init(void) {
     FILE *file = openFile("input1.txt");
     char line[100];
@@ -201,6 +224,7 @@ void init(void) {
     run(processesTable, nProc, devicesTable, nDisp, readyQueue, terminatedQueue);
 }
 
+/* Laço principal: cada iteração é um ciclo de CPU. Grava o resultado em output1.txt. */
 void run(PCB *processesTable, int nProc, Device *devicesTable, int nDisp, Fila *readyQueue, Fila *terminatedQueue) {
     FILE *outputFile = fopen("output1.txt", "w");
     int tCPU = 0;
@@ -248,6 +272,7 @@ void run(PCB *processesTable, int nProc, Device *devicesTable, int nDisp, Fila *
     printReport(outputFile, processesTable, tCPU, nProc, nDisp, cpuIdleTime);
 }
 
+/* Inicia o atendimento nos dispositivos ociosos e avança um ciclo nos ocupados. */
 void handleDevices(Device *devicesTable, int nDisp) {
     for(int i=0; i<nDisp; i++) {
         Device *device = &devicesTable[i];
@@ -263,6 +288,7 @@ void handleDevices(Device *devicesTable, int nDisp) {
     }
 }
 
+/* Grava a linha com o estado de todos os processos no ciclo atual. */
 void printOutput(FILE *outputFile, int tCPU, PCB *processesTable, Device *devicesTable, int nProc, int nDisp) {
     if(tCPU == 0) {
         fprintf(outputFile, "<%02d> |", tCPU);
@@ -286,6 +312,7 @@ void printOutput(FILE *outputFile, int tCPU, PCB *processesTable, Device *device
     }
 }
 
+/* Grava as estatísticas finais. "throughput" é o tempo de retorno (tEnd - tInicio). */
 void printReport(FILE *outputFile, PCB *processTable, int tCPU, int nProc, int nDisp, int cpuIdleTime) {
     for(int i=0; i<nProc; i++) {
         PCB process = processTable[i];
