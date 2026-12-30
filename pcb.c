@@ -1,4 +1,5 @@
 #include "pcb.h"
+#include <stdio.h>
 #include <stdlib.h>
 
 PCB createProcess(int pid, int tInicio, int cyclesLength, int nDisp) {
